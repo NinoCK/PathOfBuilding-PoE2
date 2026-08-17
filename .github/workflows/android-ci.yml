@@ -132,21 +132,28 @@ jobs:
       # so assert the payload is actually in there.
       - name: Verify staged Lua payload
         run: |
-          set -euo pipefail
+          set -uo pipefail
           apk=$(find android/app/build/outputs/apk -name '*.apk' | head -1)
           echo "inspecting $apk"
-          unzip -l "$apk" | grep -E 'assets/game\.zip' || {
-            echo "::error::assets/game.zip missing from the APK -- stageGameFiles did not run"
+
+          size=$(unzip -l "$apk" | awk '/assets\/game\.zip/ {print $1; exit}')
+          if [ -z "${size:-}" ]; then
+            echo "::error::assets/game.zip missing from the APK -- stageGameFiles output never reached the asset merge"
+            # Each CI round trip is expensive, so dump enough to diagnose without another one.
+            echo "--- assets present in the APK ---"
+            unzip -l "$apk" | grep -E ' assets/' | head -40 || echo "(no assets/ entries at all)"
+            echo "--- staging task output directory ---"
+            ls -laR android/app/build/generated/gameAssets 2>&1 | head -20 || echo "(directory does not exist)"
             exit 1
-          }
-          size=$(unzip -l "$apk" | awk '/assets\/game\.zip/ {print $1}')
+          fi
+
           echo "game.zip is $size bytes"
           # Sanity floor: src/ alone is tens of MB, so anything tiny means the
           # copy spec matched nothing.
-          [ "$size" -gt 1000000 ] || {
+          if [ "$size" -le 1000000 ]; then
             echo "::error::game.zip is implausibly small ($size bytes)"
             exit 1
-          }
+          fi
 
       - uses: actions/upload-artifact@v4
         if: success()

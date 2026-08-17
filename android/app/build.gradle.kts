@@ -157,12 +157,24 @@ dependencies {
  * Exclusions mirror manifest.cfg's `[program]` section plus the Android-specific
  * ones (the updater and the GGPK exporter are dead weight here).
  */
+val gameAssetsDir = layout.buildDirectory.dir("generated/gameAssets")
+
 val stageGameFiles by tasks.registering(Zip::class) {
 	archiveFileName.set("game.zip")
-	destinationDirectory.set(layout.buildDirectory.dir("generated/game"))
+	destinationDirectory.set(gameAssetsDir)
 	// Store, don't deflate: the APK entry is already noCompress and the app
 	// extracts this on a cold start where CPU is the scarce resource.
 	entryCompression = ZipEntryCompression.STORED
+
+	// Fail loudly rather than shipping an APK with no application in it. An empty
+	// copy spec here would produce a valid but useless build.
+	doLast {
+		val zip = destinationDirectory.get().file("game.zip").asFile
+		require(zip.exists() && zip.length() > 1_000_000) {
+			"stageGameFiles produced ${zip.length()} bytes at $zip -- the copy spec " +
+				"matched nothing. Check the paths are relative to ${rootProject.projectDir}."
+		}
+	}
 
 	from(rootProject.file("../src")) {
 		into("")
@@ -196,10 +208,24 @@ val stageGameFiles by tasks.registering(Zip::class) {
 	}
 }
 
-androidComponents {
-	onVariants { variant ->
-		variant.sources.assets?.addGeneratedSourceDirectory(
-			stageGameFiles,
-		) { task -> task.destinationDirectory }
-	}
+/*
+ * Wire the staged payload into the APK's assets.
+ *
+ * Done explicitly rather than through `addGeneratedSourceDirectory`: that API owns
+ * the task's output location, so setting `destinationDirectory` above and also
+ * handing the task to AGP left the Zip writing to one directory while the asset
+ * merge read another. The result built cleanly and produced an APK with no
+ * application inside it, which is exactly the kind of silent failure the CI
+ * payload check now guards against.
+ *
+ * A plain `layout.buildDirectory` provider carries no task dependency, so the
+ * merge tasks are wired to the producer by hand. Matching on name avoids
+ * depending on AGP's internal task classes.
+ */
+android {
+	sourceSets.getByName("main").assets.srcDir(gameAssetsDir)
+}
+
+tasks.matching { it.name.matches(Regex("merge.*Assets")) }.configureEach {
+	dependsOn(stageGameFiles)
 }
