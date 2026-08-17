@@ -1,7 +1,7 @@
 name: Android CI
 
 # This file lives outside android/, so it is not covered by android/cspell.json.
-# cspell:words astcenc zstandard ddecoder temurin sdkmanager DCMAKE DASTCENC PBAT libzstd
+# cspell:words astcenc zstandard ddecoder temurin sdkmanager DCMAKE DASTCENC PBAT libzstd pipefail
 #
 # Scoped to android/** so it never slows the Lua test matrix in test.yml.
 #
@@ -125,6 +125,28 @@ jobs:
       - name: Assemble debug
         working-directory: android
         run: gradle --no-daemon assembleGithubDebug
+
+      # The Lua application is staged into the APK by the stageGameFiles Zip task
+      # rather than being checked in twice. If that wiring silently produces
+      # nothing the app would install and then fail at runtime with no Lua to run,
+      # so assert the payload is actually in there.
+      - name: Verify staged Lua payload
+        run: |
+          set -euo pipefail
+          apk=$(find android/app/build/outputs/apk -name '*.apk' | head -1)
+          echo "inspecting $apk"
+          unzip -l "$apk" | grep -E 'assets/game\.zip' || {
+            echo "::error::assets/game.zip missing from the APK -- stageGameFiles did not run"
+            exit 1
+          }
+          size=$(unzip -l "$apk" | awk '/assets\/game\.zip/ {print $1}')
+          echo "game.zip is $size bytes"
+          # Sanity floor: src/ alone is tens of MB, so anything tiny means the
+          # copy spec matched nothing.
+          [ "$size" -gt 1000000 ] || {
+            echo "::error::game.zip is implausibly small ($size bytes)"
+            exit 1
+          }
 
       - uses: actions/upload-artifact@v4
         if: success()

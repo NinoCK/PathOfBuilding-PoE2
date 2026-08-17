@@ -15,15 +15,21 @@
 		"bptc",
 		"DXGI",
 		"FOURCC",
+		"frombytes",
 		"GLES",
 		"gradlew",
+		"keystore",
 		"LANCZOS",
 		"libzstd",
 		"luautf",
 		"NPOT",
 		"PBAT",
+		"proguard",
 		"recalc",
 		"sges",
+		"SRGB",
+		"tobytes",
+		"treedata",
 		"zstd"
 	],
 	"$comment2": [
@@ -32,13 +38,19 @@
 	],
 	"ignoreWords": [
 		"buildvm",
+		"contribs",
 		"DANDROID",
-		"HHIIIIII",
-		"Wextra",
-		"Wpedantic",
 		"ddecoder",
+		"Dfile",
+		"fdata",
+		"ffile",
+		"ffunction",
+		"HHIIIIII",
 		"jvmargs",
 		"lutf",
-		"lzstd"
+		"lzstd",
+		"pycache",
+		"Wextra",
+		"Wpedantic"
 	]
 }

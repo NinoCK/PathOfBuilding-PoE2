@@ -169,9 +169,25 @@ python3 android/tools/transcode_assets.py transcode \
 # Host unit tests
 ZSTD_ROOT=/path/to/zstd android/host/tests/run_tests.sh <dir-of-pbat-files>
 
+# Reproduce the spellcheck CI job before pushing
+android/tools/check_spelling.sh
+
 # The app itself
 cd android && ./gradlew assembleGithubRelease
 ```
+
+`check_spelling.sh` exists because two things make a naive local `cspell` run
+disagree with CI. The config and dictionaries are not in this repo — the workflow
+curls them from `Nightblade/pob-dict` at run time. And `cspell-action@v8` does *not*
+pin cspell 8: it ships a much newer cspell whose bundled English dictionary is
+stricter, so `cspell@8` accepts `keystore`, `proguard`, `SRGB` and `treedata` while
+CI rejects all four. The script pins `cspell@latest` and fetches the real
+dictionaries, so a local pass means a CI pass.
+
+Android vocabulary lives in `android/cspell.json`. cspell merges a nested config for
+files beneath it even when `--config` is passed explicitly, which is what the
+workflow does — so this needs no change to the shared workflow or dictionary repo,
+and cannot mask typos in the Lua application.
 
 ## Signing
 
