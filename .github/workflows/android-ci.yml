@@ -1,0 +1,163 @@
+name: Android CI
+
+# This file lives outside android/, so it is not covered by android/cspell.json.
+# cspell:words astcenc zstandard ddecoder temurin sdkmanager DCMAKE DASTCENC PBAT libzstd pipefail
+#
+# Scoped to android/** so it never slows the Lua test matrix in test.yml.
+#
+# This exists because the Android SDK and NDK cannot be installed in every
+# development environment; GitHub-hosted runners ship both, so CI is where the
+# native scaffold actually gets compiled.
+on:
+  push:
+    branches: [dev]
+    paths: ['android/**', '.github/workflows/android-ci.yml']
+  pull_request:
+    branches: [dev]
+    paths: ['android/**', '.github/workflows/android-ci.yml']
+  workflow_dispatch:
+
+# A new push supersedes an in-flight run on the same branch.
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The PBAT container is written in Python and read in C++. That contract is the
+  # thing most likely to drift silently and render garbage, so it is tested first
+  # and needs no Android toolchain at all.
+  host-tests:
+    name: Host unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libzstd-dev
+
+      - name: Install Python deps
+        run: python3 -m pip install --quiet zstandard Pillow texture2ddecoder
+
+      - name: Build astcenc
+        run: |
+          git clone --depth 1 -b 5.3.0 https://github.com/ARM-software/astc-encoder.git /tmp/astcenc
+          cmake -S /tmp/astcenc -B /tmp/astcenc/build -GNinja \
+            -DCMAKE_BUILD_TYPE=Release -DASTCENC_ISA_NATIVE=ON -DASTCENC_CLI=ON
+          ninja -C /tmp/astcenc/build
+
+      # A handful of small assets is enough to exercise the reader. The
+      # --layers-per-chunk override forces the multi-chunk and short-final-chunk
+      # paths, which otherwise only appear on the seven >256-layer arrays that are
+      # far too slow to encode in CI.
+      - name: Transcode sample assets
+        run: |
+          python3 android/tools/transcode_assets.py transcode \
+            --src src/TreeData/0_5 --out /tmp/tex \
+            --astcenc /tmp/astcenc/build/Source/astcenc-native \
+            --only legion_64_64_BC1 --quality fastest
+          python3 android/tools/transcode_assets.py transcode \
+            --src src/TreeData/0_5 --out /tmp/tex-chunked \
+            --astcenc /tmp/astcenc/build/Source/astcenc-native \
+            --only legion_64_64_BC1 --quality fastest --layers-per-chunk 2
+
+      - name: Run host tests
+        run: |
+          android/host/tests/run_tests.sh /tmp/tex
+          android/host/tests/run_tests.sh /tmp/tex-chunked
+
+  # Guards the memory budget the whole port depends on. Tree 0_5 must stay well
+  # under what a 4 GB device can hold alongside the ~130 MB Lua heap.
+  asset-analyze:
+    name: Asset residency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python deps
+        run: python3 -m pip install --quiet zstandard
+
+      - name: Report residency
+        run: python3 android/tools/transcode_assets.py analyze --src src --json /tmp/residency.json
+
+      - name: Enforce budget
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          BUDGET_MB = 100  # tree 0_5 measured at 67.9 MB; fail well before it hurts
+          d = json.load(open('/tmp/residency.json'))
+          key = 'TreeData/0_5'
+          got = (d['dds'].get(key, {}).get('dst', 0) + d['png'].get(key, {}).get('dst', 0)) / 1048576
+          print(f'tree 0_5 ASTC residency: {got:.1f} MB (budget {BUDGET_MB} MB)')
+          sys.exit(0 if got <= BUDGET_MB else 1)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: residency-report
+          path: /tmp/residency.json
+
+  # The first real compile of the Gradle/CMake scaffold.
+  gradle-build:
+    name: Gradle assemble
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      # Pinned rather than trusting whatever the runner image happens to ship:
+      # reproducible release builds need a fixed toolchain, and the version here
+      # must match ndkVersion in android/app/build.gradle.kts.
+      - name: Install pinned NDK and CMake
+        run: sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble debug
+        working-directory: android
+        run: gradle --no-daemon assembleGithubDebug
+
+      # The Lua application is staged into the APK by the stageGameFiles Zip task
+      # rather than being checked in twice. If that wiring silently produces
+      # nothing the app would install and then fail at runtime with no Lua to run,
+      # so assert the payload is actually in there.
+      - name: Verify staged Lua payload
+        run: |
+          set -uo pipefail
+          apk=$(find android/app/build/outputs/apk -name '*.apk' | head -1)
+          echo "inspecting $apk"
+
+          size=$(unzip -l "$apk" | awk '/assets\/game\.zip/ {print $1; exit}')
+          if [ -z "${size:-}" ]; then
+            echo "::error::assets/game.zip missing from the APK -- stageGameFiles output never reached the asset merge"
+            # Each CI round trip is expensive, so dump enough to diagnose without another one.
+            echo "--- assets present in the APK ---"
+            unzip -l "$apk" | grep -E ' assets/' | head -40 || echo "(no assets/ entries at all)"
+            echo "--- staging task output directory ---"
+            ls -laR android/app/build/generated/gameAssets 2>&1 | head -20 || echo "(directory does not exist)"
+            exit 1
+          fi
+
+          echo "game.zip is $size bytes"
+          # Sanity floor: src/ alone is tens of MB, so anything tiny means the
+          # copy spec matched nothing.
+          if [ "$size" -le 1000000 ]; then
+            echo "::error::game.zip is implausibly small ($size bytes)"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: debug-apk
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: warn

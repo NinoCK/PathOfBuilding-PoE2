@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- Deliberately not "Path of Exile": that is GGG's registered trademark and a
+	     third-party tool must not imply affiliation. See android/README.md. -->
+	<string name="app_name">PoB2</string>
+	<string name="unofficial_notice">Unofficial community tool. Not affiliated with, endorsed by, or sponsored by Grinding Gear Games.</string>
+</resources>

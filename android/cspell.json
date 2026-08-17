@@ -1,0 +1,56 @@
+{
+	"version": "0.2",
+	"$comment": [
+		"Vocabulary for the Android port. The spellcheck workflow runs cspell with an",
+		"explicit --config pointing at the root config fetched from Nightblade/pob-dict,",
+		"but cspell still merges a nested config for files beneath it -- which is why",
+		"this file works without touching the workflow or the shared dictionaries.",
+		"Scoped to android/ so it cannot mask typos in the Lua application."
+	],
+	"words": [
+		"androidx",
+		"apksigner",
+		"armeabi",
+		"astcenc",
+		"bptc",
+		"DXGI",
+		"FOURCC",
+		"frombytes",
+		"GLES",
+		"gradlew",
+		"keystore",
+		"LANCZOS",
+		"libzstd",
+		"luautf",
+		"NPOT",
+		"PBAT",
+		"proguard",
+		"recalc",
+		"sges",
+		"SRGB",
+		"tobytes",
+		"treedata",
+		"zstd"
+	],
+	"$comment2": [
+		"Not words: compiler flags, a struct.pack format string, and fragments left",
+		"over when cspell splits identifiers and package names."
+	],
+	"ignoreWords": [
+		"buildvm",
+		"contribs",
+		"DANDROID",
+		"ddecoder",
+		"Dfile",
+		"fdata",
+		"ffile",
+		"ffunction",
+		"HHIIIIII",
+		"jvmargs",
+		"lutf",
+		"lzstd",
+		"pycache",
+		"Wextra",
+		"Wpedantic"
+	]
+}

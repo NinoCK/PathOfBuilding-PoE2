@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+	<!--
+	  Back up the user's own work only. The extracted game tree and tree art are
+	  hundreds of MB and are reproducible from the APK and asset packs, so including
+	  them would blow past Google's 25 MB backup quota and get the whole backup dropped.
+	-->
+	<cloud-backup>
+		<include domain="file" path="game/Builds/" />
+		<include domain="file" path="game/Settings.xml" />
+		<exclude domain="file" path="game/TreeData/" />
+		<exclude domain="file" path="game/Data/" />
+		<exclude domain="file" path="packs/" />
+	</cloud-backup>
+	<device-transfer>
+		<include domain="file" path="game/Builds/" />
+		<include domain="file" path="game/Settings.xml" />
+	</device-transfer>
+</data-extraction-rules>

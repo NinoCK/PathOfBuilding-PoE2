@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Android-12 equivalent of data_extraction_rules.xml. -->
+<full-backup-content>
+	<include domain="file" path="game/Builds/" />
+	<include domain="file" path="game/Settings.xml" />
+	<exclude domain="file" path="game/TreeData/" />
+	<exclude domain="file" path="game/Data/" />
+	<exclude domain="file" path="packs/" />
+</full-backup-content>

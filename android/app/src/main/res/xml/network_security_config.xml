@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+	<!-- Everything external is HTTPS-only. -->
+	<base-config cleartextTrafficPermitted="false" />
+
+	<!--
+	  The one exception: the OAuth loopback redirect. GGG registers the `pob` client
+	  against http://localhost:<port>, so a fork cannot substitute a custom scheme.
+	  This is the RFC 8252 native-app flow; the listener is src/LaunchServer.lua on
+	  ports 49082-49084 and never leaves the device.
+	-->
+	<domain-config cleartextTrafficPermitted="true">
+		<domain includeSubdomains="false">127.0.0.1</domain>
+		<domain includeSubdomains="false">localhost</domain>
+	</domain-config>
+</network-security-config>
